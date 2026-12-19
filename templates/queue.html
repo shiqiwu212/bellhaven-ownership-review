@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Review queue · Bellhaven</title>
+<link rel="stylesheet" href="/static/review.css">
+<link rel="stylesheet" href="/static/queue.css">
+<script src="/static/queue.js" defer></script>
+</head>
+<body>
+{% macro csrf() %}<input type="hidden" name="form_key" value="{{ key }}">{% endmacro %}
+{% macro currency(v) %}{{ '\u0024{:,.2f}'.format(v) if v is number else 'Unknown' }}{% endmacro %}
+{% macro location(r) %}{{ r.billing_street }}, {{ r.billing_city }}, {{ r.billing_state }} {{ r.billing_zip }}{% endmacro %}
+{% macro operator(r) %}{{ (r.parent_name or 'Unassigned').replace(' (Parent Account)','') }}{% endmacro %}
+<header><div class="wrap top"><strong><i aria-hidden="true">B</i> Bellhaven</strong><span>Ownership review</span>
+<small>{{ '● Sandbox connected' if connected else 'Local snapshot' }}</small>
+<a href="/">Directory ↗</a></div></header>
+<main class="desk wrap">
+<div class="row heading"><div><h1>Review queue</h1>
+<p>{{ total }} website facilities · {{ snapshot.accounts|length }} CRM accounts · {{ matched }} matched without edits</p></div>
+{% if connected %}
+<div class="tools">
+<form action="/refresh" method="post">{{ csrf() }}<button class="white">Refresh CRM</button></form>
+<form action="/disconnect" method="post">{{ csrf() }}<button class="white">Disconnect</button></form>
+</div>
+{% else %}
+<details class="login"><summary>Connect CRM</summary>
+<form autocomplete="off" method="post" action="/connect">{{ csrf() }}<input type="hidden" name="review" value="1">
+<input aria-label="Personal API token" placeholder="Personal API token" type="password" name="token" required autocomplete="off" maxlength="512">
+<button>Connect</button></form><p>Reads sandbox data. Token stays in memory.</p></details>
+{% endif %}
+</div>
+{% if error %}<p class="alert" role="alert">{{ error }}</p>{% endif %}
+{% if checking %}<p class="alert">An approved action needs verification. Open it in History before reviewing another.</p>{% endif %}
+<div class="work">
+<aside>
+<div class="switch"><button class="tab" id="todo" aria-pressed="{{ 'false' if entry else 'true' }}">Open {{ pending|length }}</button>
+<button class="tab" id="past" aria-pressed="{{ 'true' if entry else 'false' }}">History {{ history|length }}</button></div>
+<input id="lookup" type="search" placeholder="Find a city or action" aria-label="Search review queue">
+<div class="panes">
+<div id="openlist" {% if entry %}hidden{% endif %}>
+{% for p in pending %}<a class="choice {{ 'current' if item and p.id == item.id }}" href="/review?item={{ p.id }}">
+<strong>{{ p.city }}</strong><span>{{ p.label }}</span></a>{% else %}<p class="none">No open proposals</p>{% endfor %}
+</div>
+<div id="pastlist" {% if not entry %}hidden{% endif %}>
+{% for e in history %}<a class="choice {{ 'current' if item and e.proposal.id==item.id }}" href="/review?item={{ e.proposal.id }}">
+<strong>{{ e.proposal.city }}</strong><span>{{ e.status }} · {{ e.proposal.label }}</span></a>{% else %}<p class="none">No decisions yet</p>{% endfor %}
+</div></div>
+<p class="none">{{ pending|length - waiting }} proposals · {{ waiting }} for research</p>
+</aside>
+{% if item %}
+{% set p=item %}{% set a=p.account %}{% set s=p.site %}{% set creating=p.kind in ('create','chow') %}
+<section class="ticket">
+{% if entry %}
+<div class="notice {{ 'attention' if entry.status=='Checking' }}">
+<strong>{{ 'Approved · Verified in CRM' if entry.status=='Verified' else ('Rejected · No CRM write' if entry.status=='Rejected' else 'Approved · Awaiting verification') }}</strong>
+<p>{{ entry.time[:19]|replace('T',' ') }} UTC {% if entry.created_id %} · New account {{ entry.created_id }}{% endif %}</p>
+{% if entry.reason %}<p>{{ entry.reason }}</p>{% endif %}
+{% if entry.status=='Checking' %}
+<form action="/decision/{{ p.id }}?item={{ p.id }}" method="post">{{ csrf() }}
+<button name="decision" value="reconcile" {% if not connected %}disabled{% endif %}>Verify &amp; resume approved action</button></form>
+{% else %}<a href="/review">Continue reviewing →</a>{% endif %}
+</div>
+{% endif %}
+<div class="row"><span class="tag {{ 'flag' if p.kind in ('chow','mail','hold','missing') }}">{{ p.label }}</span>
+{% if s %}<a href="{{ url_for('comparison',facility=s.source_url.rsplit('/',1)[-1]) }}">Compare candidates →</a>{% endif %}</div>
+<h2>{{ p.name }}</h2>
+<div class="sides">
+{% if p.kind == 'evidence' %}
+{% set other=p.others[0] %}
+<div><div class="row"><b class="eyebrow">Same billing address</b><span>{{ other.status }}</span></div>
+<strong>{{ other.name }}</strong><p>{{ location(other) }}</p>
+<p>{{ other.care_type }} · {{ other.phone or 'No phone' }}</p>
+<b>{{ operator(other) }}</b></div>
+{% else %}
+<div><div class="row"><b class="eyebrow">Official website</b>
+<a href="{{ s.source_url if s else base+'/communities' }}" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+{% if s %}
+<strong>{{ s.name }}</strong>
+<p>{{ s.address }}, {{ s.city }}, {{ s.state }} {{ s.zip }}</p>
+<p>{{ s.care_offerings|join(' · ') }}</p><p>{{ s.phone }}</p>
+{% if s.administrator and (p.kind=='hold' or 'administrator' in p.reason) %}<p>Administrator · {{ s.administrator }}</p>{% endif %}
+<b>Bellhaven Senior Living</b>
+{% else %}<strong>No current listing</strong><p>Checked all {{ total }} locations, including homepage announcements.</p>{% endif %}
+</div>
+{% endif %}
+<div><div class="row"><b class="eyebrow">CRM · Before</b>{% if a %}<span>{{ a.status }}</span>{% endif %}</div>
+{% if a %}
+<strong>{{ a.name }}</strong><p>{{ location(a) }}</p><p>{{ a.care_type }} · {{ a.phone or 'No phone' }}</p>
+<b class="{{ 'caution' if a.parent_id!=p.parent }}">{{ operator(a) }}</b>
+{% else %}<strong>{{ 'No reliable choice' if p.others else 'No matching account' }}</strong><p>Checked the full account list across all parent companies.</p>{% endif %}
+</div></div>
+{% if comparisons %}
+<div class="chips evidence-list" aria-label="Comparison after standardizing text">
+{% for field, matches in comparisons %}<span class="{{ 'yes' if matches else 'diff' }}">{{ '✓' if matches else '≠' }} {{ field }}</span>{% endfor %}
+</div>
+{% endif %}
+{% if a %}
+<div class="billing"><div>Lifetime revenue <strong>{{ currency(a.lifetime_revenue) }}</strong></div>
+<div>Outstanding AR <strong class="{{ 'caution' if a.outstanding_ar is number and a.outstanding_ar>0 }}">{{ currency(a.outstanding_ar) }}</strong></div></div>
+{% endif %}
+<h3>Why this needs attention</h3><p class="why">{{ p.reason }}</p>
+{% if p.kind in ('move','chow') and ('Phone',false) in comparisons %}
+<p class="evidence-note">Phone numbers differ. Check the match before approval. The existing phone will stay on the original account.</p>
+{% endif %}
+{% if p.survivor %}<div class="keeper"><b>Keep {{ p.survivor.name }}</b><p>{{ location(p.survivor) }} · {{ p.survivor.phone }} · {{ p.survivor.account_id }}</p></div>{% endif %}
+{% if p.others and not p.survivor and p.kind != 'evidence' %}
+<details class="alternatives" {% if p.kind=='hold' %}open{% endif %}><summary>Other records ({{ p.others|length }})</summary>
+{% for r in p.others %}<p><strong>{{ r.name }}</strong> · {{ location(r) }} · {{ operator(r) }} · {{ r.phone }}</p>{% endfor %}</details>
+{% endif %}
+{% if p.fields %}
+<div class="plan">
+<h3>{{ 'Reviewed change' if entry else 'Proposed change' }}</h3>
+{% if creating %}<p><b>Create</b> {{ p.name }} under Bellhaven Senior Living.</p>
+{% if p.kind=='chow' %}<p><b>Link</b> the existing account to the new ID via <code>chow_current_account</code>. Keep its parent and all billing fields intact.</p>{% endif %}
+{% else %}
+{% for k,v in p.fields.items() %}
+<div class="diffline"><span>{{ k|replace('_',' ')|capitalize }}</span>
+<div>{% if k=='parent_id' %}{{ operator(a) }} → <b>Bellhaven Senior Living</b>
+{% elif k=='note' and p.kind=='evidence' %}
+<div class="oldnote">{{ a.note }}</div><div class="addition"><b>Append only</b> · {{ v[a.note|length:]|trim }}</div>
+{% elif k=='note' %}{{ v }}{% else %}{{ a[k] or 'Empty' }} → <b>{{ v }}</b>{% endif %}</div></div>
+{% endfor %}
+{% endif %}
+<details><summary>Exact fields &amp; account IDs</summary>
+{% if creating %}<b>New account</b>{% else %}<b>Update {{ a.account_id }}</b>{% endif %}
+<pre>{{ p.fields|tojson(indent=2) }}</pre>
+{% if p.kind=='chow' %}<p>Update {{ a.account_id }} · chow_current_account → {{ entry.created_id if entry and entry.created_id else 'ID returned by creation' }}</p>{% endif %}
+</details>
+</div>
+{% endif %}
+{% if not entry and p.fields %}
+<form class="decide" action="/decision/{{ p.id }}?item={{ p.id }}" method="post">
+{{ csrf() }}<input name="version" type="hidden" value="{{ p.version }}">
+<label class="note-label" for="review-reason">Decision note · local history only</label>
+<textarea id="review-reason" name="reason" placeholder="Optional reason for this decision" rows="2" aria-label="Decision note" maxlength="300" autocomplete="off">{{ draft }}</textarea>
+<div class="row"><span>{{ 'Approval writes to your CRM sandbox.' if connected else 'Connect CRM to enable approval.' }}</span><div class="tools">
+<button type="submit" class="white" name="decision" value="reject" {% if checking %}disabled{% endif %}>Reject</button>
+<button type="submit" name="decision" value="approve" {% if not connected or checking %}disabled{% endif %}>Approve</button></div></div>
+</form>
+{% elif not p.fields %}<p class="alert">Research only. No account will change until the identity is resolved.</p>{% endif %}
+</section>
+{% else %}<section class="ticket"><h2>Review complete</h2><p>See History for your decisions and verified changes.</p></section>{% endif %}
+</div>
+</main>
+</body></html>

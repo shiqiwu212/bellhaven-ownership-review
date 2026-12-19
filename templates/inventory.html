@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bellhaven · Facility directory</title>
+<link rel="stylesheet" href="/static/review.css">
+<script defer src="/static/inventory.js"></script>
+</head>
+<body>
+<header><div class="wrap top"><strong><i aria-hidden="true">B</i> Bellhaven</strong><span>Ownership review</span><small>Local workspace</small></div></header>
+<main class="wrap">
+<section class="intro">
+  <div class="eyebrow">Source check</div>
+  <h1>Facility directory</h1>
+  <p>All {{ coverage.total }} facilities across {{ states }} states have a name, street address, city, state, ZIP code and care offerings.</p>
+</section>
+<div class="stats">
+  <div><b>{{ coverage.directory }}</b><a target="_blank" rel="noopener noreferrer" href="{{ base }}/communities">Directory ↗</a><span>{{ coverage.pages }} pages checked</span></div>
+  <div><b>+{{ coverage.home_only }}</b><a target="_blank" rel="noopener noreferrer" href="{{ base }}/">Homepage only ↗</a><span>Outside the directory</span></div>
+  <div><b>{{ coverage.total }}{% if coverage.advertised %}<em> / {{ coverage.advertised }}</em>{% endif %}</b><strong>Unique pages</strong><span>Website total verified</span></div>
+</div>
+<section class="connect" id="connect">
+{% if crm_count and not error %}
+  <h2>{{ crm_count }} CRM accounts imported</h2>
+  <p>{{ 'Connected to the assessment sandbox.' if connected else 'Using a local snapshot. Connect in the queue to approve changes.' }}</p>
+  <a class="start-compare" href="/review">Review queue →</a> &nbsp; &nbsp;
+  <a class="start-compare" href="/compare">Compare facilities →</a>
+{% else %}
+  <h2>Load CRM accounts</h2>
+  <p>Read-only import from your assessment sandbox. Your token stays in memory and is sent only to the assessment API.</p>
+  {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+  <form method="post" action="/connect" autocomplete="off">
+    <input type="hidden" name="form_key" value="{{ key }}">
+    <input name="token" aria-label="Personal API token" placeholder="Personal API token" type="password" required autocomplete="off" spellcheck="false" maxlength="512">
+    <button type="submit">Import accounts</button>
+  </form>
+{% endif %}
+</section>
+<div class="bar">
+  <h2>Website records <span id="count">{{ coverage.total }}</span></h2>
+  <input type="search" placeholder="Find a name, city or ZIP" aria-label="Filter locations" id="search">
+</div>
+<div class="list">
+{% for row in rows %}
+  <article>
+    <div class="facility"><a href="{{ row.source_url }}" target="_blank" rel="noopener noreferrer">{{ row.name }} ↗</a>
+      <p>{{ row.address }}, {{ row.city }}, {{ row.state }} {{ row.zip }}</p></div>
+    <div class="care">{{ row.care_offerings | join(' · ') }}</div>
+    {% if crm_count %}<a href="{{ url_for('comparison', facility=row.source_url.rsplit('/', 1)[-1]) }}" class="open-case">Compare →</a>{% else %}<span class="source {{ 'special' if row.listed_on == ['Homepage'] }}">{{ row.listed_on | join(', ') }}</span>{% endif %}
+  </article>
+{% endfor %}
+</div>
+<p class="empty" hidden>No locations match your search.</p>
+</main>
+</body>
+</html>
