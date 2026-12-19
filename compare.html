@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ case.site.city }} · Bellhaven comparison</title>
+<link rel="stylesheet" href="/static/review.css">
+</head>
+<body>
+<header><div class="wrap top"><strong><i aria-hidden="true">B</i> Bellhaven</strong><span>Ownership review</span><small>Read only</small></div></header>
+<main class="wrap cases">
+<nav class="row"><a href="/">← Directory</a><a href="{{ url_for('queue_view', item=related) }}">Review queue</a><span>Facility {{ number }} of {{ total }}</span>
+<a href="{{ url_for('comparison',facility=previous) }}">Previous</a>
+<a href="{{ url_for('comparison',facility=following) }}">Next →</a></nav>
+<form class="picker" method="get" action="/compare">
+<select aria-label="Select a facility" name="facility">
+{% for slug,row in options %}<option value="{{ slug }}" {% if slug==current %}selected{% endif %}>{{ row.city }}, {{ row.state }} · {{ row.name }}</option>{% endfor %}
+</select><button>Compare</button>
+</form>
+{% set f=case.site %}
+<section class="official">
+ <div class="row"><b class="eyebrow">Website · {{ f.listed_on | join(', ') }}</b><a href="{{ f.source_url }}" target="_blank" rel="noopener noreferrer">View source ↗</a></div>
+ <h1>{{ f.name }}</h1>
+ <div class="address">{{ f.address }}, {{ f.city }}, {{ f.state }} {{ f.zip }}</div>
+ <p>{{ f.care_offerings | join(' · ') }} · {{ f.phone }}</p>
+</section>
+<div class="row result"><h2>CRM candidates <span id="count">{{ case.options | length }}</span></h2>
+<span class="verdict {{ 'clear' if case.label=='Matched' }}">{{ case.label }}</span></div>
+{% for c in case.options %}
+{% set a=c.row %}
+<section class="evidence">
+ <div class="row"><h2>{{ a.name }}</h2>
+ {% if not c.active %}<span class="muted">Historical record</span>
+ {% elif c.name and c.location %}<b class="ok">Name &amp; street agree</b>
+ {% elif c.location %}<b class="caution">Shared address</b>
+ {% elif c.name %}<b class="caution">Verify street</b>
+ {% else %}<span class="muted">Weak evidence</span>{% endif %}</div>
+ <div class="address"><b class="{{ 'ok' if c.street else 'caution' }}">{{ a.billing_street or 'No street' }}</b>, {{ a.billing_city }}, {{ a.billing_state }} {{ a.billing_zip }}</div>
+ <p>{{ a.care_type or 'No care type' }} · {{ a.phone }} · {{ (a.parent_name or '').replace(' (Parent Account)','') or 'No parent assigned' }}</p>
+ <div class="chips">
+ {% for field,agrees in [('Name',c.name),('Street',c.street),('City',c.city),('ZIP',c.postal),('Parent',c.parent)] %}
+ <span class="{{ 'yes' if agrees else 'diff' }}">{{ '✓' if agrees else '≠' }} {{ field }}</span>
+ {% endfor %}
+ </div>
+ {% if c.street and a.billing_street!=f.address %}<p class="reason">Same street after standardizing abbreviations.</p>
+ {% elif not c.street and not c.name and (c.city or c.postal) %}<p class="reason">The area overlaps, but the name and street differ.</p>{% endif %}
+ <details><summary>Account details</summary><p>{{ a.account_id }} · {{ a.status }}</p><p>Lifetime revenue {{ '$' + '{:,.2f}'.format(a.lifetime_revenue) if a.lifetime_revenue is number else 'Unknown' }} · Outstanding AR {{ '$' + '{:,.2f}'.format(a.outstanding_ar) if a.outstanding_ar is number else 'Unknown' }}</p></details>
+</section>
+{% else %}
+<section class="evidence">No account met the initial criteria. Check aliases and missing addresses before creating a record.</section>
+{% endfor %}
+<p class="foot">Compared against {{ source_count }} CRM accounts. No changes are written on this page.</p>
+</main>
+</body>
+</html>
