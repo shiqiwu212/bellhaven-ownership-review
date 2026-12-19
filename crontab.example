@@ -1,0 +1,3 @@
+# 06:15 daily in the host's local time. Customize /path/to/bellhaven and the Python path.
+# The private env file outside the repository must export BELLHAVEN_TOKEN. Use mode 600.
+15 6 * * * cd /path/to/bellhaven && . "$HOME/.config/bellhaven.env" && .venv/bin/python daily.py >> "$HOME/bellhaven-daily.log" 2>&1
